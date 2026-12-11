@@ -6,6 +6,18 @@ import LiveRentalBoard, {
 
 export const dynamic = "force-dynamic";
 
+const demoCars: CarRecord[] = [
+  { id: "demo-1", code: "CIV5", title: "Honda Civic Sport Hatchback", daily_rate_cents: 5900, pickup_zone: "Hayes Valley", status: "booked", current_hold_id: "demo-booking-2", updated_at: new Date().toISOString() },
+  { id: "demo-2", code: "CRV1", title: "Honda CR-V Hybrid AWD", daily_rate_cents: 7900, pickup_zone: "SoMa / Caltrain", status: "held", current_hold_id: "demo-booking-1", updated_at: new Date().toISOString() },
+  { id: "demo-3", code: "RAV4", title: "Toyota RAV4 Adventure", daily_rate_cents: 7500, pickup_zone: "Marina / Presidio", status: "available", current_hold_id: null, updated_at: new Date().toISOString() },
+  { id: "demo-4", code: "M3P2", title: "Tesla Model 3 Long Range", daily_rate_cents: 8900, pickup_zone: "Mission Bay", status: "available", current_hold_id: null, updated_at: new Date().toISOString() },
+];
+
+const demoBookings: SmsBookingRecord[] = [
+  { id: "demo-booking-1", car_id: "demo-2", renter_phone_masked: "***-***-0142", hours_requested: 4, status: "held", created_at: new Date(Date.now() - 1000 * 60 * 8).toISOString() },
+  { id: "demo-booking-2", car_id: "demo-1", renter_phone_masked: "***-***-7731", hours_requested: 24, status: "confirmed", created_at: new Date(Date.now() - 1000 * 60 * 42).toISOString() },
+];
+
 function getPublicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -20,9 +32,12 @@ export default async function HomePage() {
   let initialCars: CarRecord[] = [];
   let initialBookings: SmsBookingRecord[] = [];
   let configError: string | null = null;
+  let demoMode = false;
 
   if (!supabase) {
-    configError = "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in environment.";
+    initialCars = demoCars;
+    initialBookings = demoBookings;
+    demoMode = true;
   } else {
     const [carsResult, bookingsResult] = await Promise.all([
       supabase.from("cars").select("id, code, title, daily_rate_cents, pickup_zone, status, current_hold_id, updated_at").order("code", { ascending: true }),
@@ -50,7 +65,7 @@ export default async function HomePage() {
         {configError ? (
           <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200">{configError}</div>
         ) : (
-          <LiveRentalBoard initialCars={initialCars} initialBookings={initialBookings} />
+          <LiveRentalBoard initialCars={initialCars} initialBookings={initialBookings} demoMode={demoMode} />
         )}
       </div>
     </main>

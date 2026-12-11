@@ -2,7 +2,18 @@
 
 A San Francisco SMS car rental console. The dashboard shows current fleet status and recent bookings using Supabase Realtime. The `/api/sms` route accepts `LIST`, `HOLD`, `CONFIRM`, and `CANCEL` commands and returns TwiML.
 
-## Local setup
+## Demo
+
+The app opens in demo mode when Supabase keys are absent, using sample fleet and booking activity. Start it with:
+
+```sh
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The dashboard is presentation-ready, but demo data is read-only.
+
+## Live setup
 
 1. Install dependencies with `npm install` and copy `.env.example` to `.env.local`.
 2. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from your Supabase project. Keep the service role key server-side.
@@ -10,7 +21,7 @@ A San Francisco SMS car rental console. The dashboard shows current fleet status
 4. Set `TWILIO_AUTH_TOKEN` and `TWILIO_WEBHOOK_URL` to validate Twilio webhook signatures, then point your Twilio number's incoming message webhook at that URL. For local curl checks only, `SMS_WEBHOOK_SKIP_SIGNATURE_VALIDATION=true` bypasses signature validation outside production.
 5. Start the app with `npm run dev`.
 
-The home page requires Supabase configuration. Incoming SMS commands are accepted only when the request signature matches the configured Twilio auth token in production. Set `BASE_URL=http://localhost:3000` to use the sample webhook commands locally; the SQL migration must be applied first, and the service role key must be configured for SMS mutations.
+With Supabase keys configured, the home page switches to live fleet and booking data. Incoming SMS commands are accepted only when the request signature matches the configured Twilio auth token in production. Set `BASE_URL=http://localhost:3000` to use the sample webhook commands locally; the SQL migration must be applied first, and the service role key must be configured for SMS mutations.
 
 ## Commands
 

@@ -38,7 +38,7 @@ function Status({ value }: { value: string }) {
   return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${statusStyle[value] ?? statusStyle.cancelled}`}>{value}</span>;
 }
 
-export default function LiveRentalBoard({ initialCars, initialBookings }: { initialCars: CarRecord[]; initialBookings: SmsBookingRecord[] }) {
+export default function LiveRentalBoard({ initialCars, initialBookings, demoMode = false }: { initialCars: CarRecord[]; initialBookings: SmsBookingRecord[]; demoMode?: boolean }) {
   const [cars, setCars] = useState(initialCars);
   const [bookings, setBookings] = useState(initialBookings);
   const [connected, setConnected] = useState(false);
@@ -71,6 +71,7 @@ export default function LiveRentalBoard({ initialCars, initialBookings }: { init
 
   return (
     <div className="space-y-6">
+      {demoMode && <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-4 py-3 text-xs text-violet-200"><strong>DEMO MODE</strong><span className="ml-2 text-violet-200/70">Sample fleet and booking activity. Connect Supabase for live data and SMS commands.</span></div>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric icon={<CarFront size={17}/>} label="Fleet vehicles" value={cars.length} detail="Active in the marketplace" accent="text-neutral-200"/>
         <Metric icon={<Radio size={17}/>} label="Available now" value={available} detail="Ready to be held" accent="text-emerald-300"/>
