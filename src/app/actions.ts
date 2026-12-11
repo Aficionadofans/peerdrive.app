@@ -25,7 +25,7 @@ export async function holdCar(formData: FormData) {
       p_car_code: carCode, p_hours: hours, p_phone_masked: `${phone.slice(0, 2)}•••${phone.slice(-2)}`, p_message_sid: sid,
     });
     if (error) throw error;
-    const result = data as { ok: boolean; error?: string; message?: string; short_code?: string; car_title?: string; hours?: number };
+    const result = data as { ok: boolean; message?: string; short_code?: string; car_title?: string; hours?: number };
     if (!result.ok) return { ok: false, message: result.message ?? "That car is unavailable." };
     revalidatePath("/");
     return { ok: true, message: "Your car is on hold.", shortCode: result.short_code, carTitle: result.car_title, hours: result.hours };
