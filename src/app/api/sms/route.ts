@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import twilio from "twilio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +78,9 @@ async function extractWebhookFields(req: NextRequest): Promise<{
   from: string;
   body: string;
   messageSid: string;
+  rawBody: string;
+  contentType: string;
+  params: Record<string, string | string[]>;
 }> {
   const contentType = req.headers.get("content-type") || "";
   const rawText = await req.text();
@@ -99,10 +103,20 @@ async function extractWebhookFields(req: NextRequest): Promise<{
           req.headers.get("x-idempotency-key") ??
           ""
       ),
+      rawBody: rawText,
+      contentType,
+      params: {},
     };
   }
 
   const params = new URLSearchParams(rawText);
+  const formParams: Record<string, string | string[]> = {};
+  params.forEach((value, key) => {
+    const existing = formParams[key];
+    if (existing === undefined) formParams[key] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else formParams[key] = [existing, value];
+  });
   return {
     from: params.get("From") ?? params.get("from") ?? "",
     body: params.get("Body") ?? params.get("body") ?? "",
@@ -111,7 +125,25 @@ async function extractWebhookFields(req: NextRequest): Promise<{
       params.get("messageSid") ??
       req.headers.get("x-idempotency-key") ??
       "",
+    rawBody: rawText,
+    contentType,
+    params: formParams,
   };
+}
+
+function isValidTwilioRequest(
+  req: NextRequest,
+  fields: Awaited<ReturnType<typeof extractWebhookFields>>
+) {
+  if (process.env.NODE_ENV !== "production" && process.env.SMS_WEBHOOK_SKIP_SIGNATURE_VALIDATION === "true") return true;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const signature = req.headers.get("x-twilio-signature");
+  if (!token || !signature) return false;
+  const url = process.env.TWILIO_WEBHOOK_URL || req.url;
+  if (fields.contentType.includes("application/json")) {
+    return twilio.validateRequestWithBody(token, signature, url, fields.rawBody);
+  }
+  return twilio.validateRequest(token, signature, url, fields.params);
 }
 
 async function handleListCommand(
@@ -145,11 +177,16 @@ async function handleListCommand(
 
 export async function POST(req: NextRequest) {
   try {
-    const { from, body, messageSid } = await extractWebhookFields(req);
+    const fields = await extractWebhookFields(req);
+    if (!isValidTwilioRequest(req, fields)) {
+      return new NextResponse("Invalid Twilio signature.", {
+        status: process.env.TWILIO_AUTH_TOKEN ? 403 : 503,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
+    const { from, body, messageSid } = fields;
     const trimmedBody = body.trim();
-    const effectiveSid =
-      messageSid.trim() ||
-      `sim_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
     if (!trimmedBody) {
       return twimlResponse(
@@ -159,6 +196,9 @@ export async function POST(req: NextRequest) {
 
     const parts = trimmedBody.split(/\s+/);
     const command = (parts[0] || "").toUpperCase();
+    if (["HOLD", "CONFIRM", "CANCEL"].includes(command) && !messageSid.trim()) {
+      return twimlResponse("Message ID missing. Please send your command again.", 400);
+    }
     const supabase = getServiceSupabase();
     const maskedPhone = maskPhone(from);
 
@@ -179,7 +219,7 @@ export async function POST(req: NextRequest) {
         p_car_code: carCode,
         p_hours: hours,
         p_phone_masked: maskedPhone,
-        p_message_sid: effectiveSid,
+        p_message_sid: messageSid,
       });
 
       if (error) {
@@ -207,7 +247,7 @@ export async function POST(req: NextRequest) {
 
       const { data, error } = await supabase.rpc("confirm_hold_sms", {
         p_hold_ref: holdRef,
-        p_message_sid: effectiveSid,
+        p_message_sid: messageSid,
       });
 
       if (error) {
@@ -233,7 +273,7 @@ export async function POST(req: NextRequest) {
 
       const { data, error } = await supabase.rpc("cancel_hold_sms", {
         p_hold_ref: holdRef,
-        p_message_sid: effectiveSid,
+        p_message_sid: messageSid,
       });
 
       if (error) {

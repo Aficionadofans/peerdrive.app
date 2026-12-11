@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Peerdrive — Good cars. Good to go.", template: "%s · Peerdrive" },
-  description: "Find and hold a neighbor's car in San Francisco. Good cars, close by, just a text away.",
+  title: { default: "Peerdrive — Text-to-Drive Fleet Console", template: "%s · Peerdrive" },
+  description: "Manage San Francisco car rentals by SMS and monitor fleet availability and booking activity live.",
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
 };
 
