@@ -21,6 +21,7 @@ create table if not exists public.sms_bookings (
   id uuid primary key default gen_random_uuid(),
   car_id uuid not null references public.cars(id) on delete cascade,
   renter_phone_masked text not null,
+  renter_phone_hash text not null,
   hours_requested integer not null check (hours_requested > 0 and hours_requested <= 168),
   status text not null default 'held' check (status in ('held', 'confirmed', 'cancelled')),
   twilio_message_sid text not null,
@@ -40,11 +41,17 @@ create unique index if not exists sms_bookings_message_sid_uidx
 create index if not exists cars_code_idx on public.cars (code);
 create index if not exists sms_bookings_car_id_idx on public.sms_bookings (car_id);
 
+-- Remove earlier RPC signatures that did not bind a hold to its renter.
+drop function if exists public.hold_car_sms(text, integer, text, text);
+drop function if exists public.confirm_hold_sms(text, text);
+drop function if exists public.cancel_hold_sms(text, text);
+
 -- 3. Atomic SMS hold function (prevents concurrent double-booking)
 create or replace function public.hold_car_sms(
   p_car_code text,
   p_hours integer,
   p_phone_masked text,
+  p_phone_hash text,
   p_message_sid text
 )
 returns jsonb
@@ -113,6 +120,7 @@ begin
   insert into public.sms_bookings (
     car_id,
     renter_phone_masked,
+    renter_phone_hash,
     hours_requested,
     status,
     twilio_message_sid
@@ -120,6 +128,7 @@ begin
   values (
     v_car.id,
     p_phone_masked,
+    p_phone_hash,
     p_hours,
     'held',
     p_message_sid
@@ -149,6 +158,7 @@ $$;
 -- 4. Atomic SMS confirm function (matches full UUID or first 6 hex chars)
 create or replace function public.confirm_hold_sms(
   p_hold_ref text,
+  p_phone_hash text,
   p_message_sid text
 )
 returns jsonb
@@ -164,8 +174,9 @@ begin
   select *
     into v_booking
     from public.sms_bookings
-   where id::text = v_clean_ref
-      or left(replace(id::text, '-', ''), 6) = replace(v_clean_ref, '-', '')
+   where (id::text = v_clean_ref
+      or left(replace(id::text, '-', ''), 6) = replace(v_clean_ref, '-', ''))
+     and renter_phone_hash = p_phone_hash
    order by created_at desc
    limit 1
    for update;
@@ -227,6 +238,7 @@ $$;
 -- 5. Atomic SMS cancel function (releases held/booked car back to available)
 create or replace function public.cancel_hold_sms(
   p_hold_ref text,
+  p_phone_hash text,
   p_message_sid text
 )
 returns jsonb
@@ -242,8 +254,9 @@ begin
   select *
     into v_booking
     from public.sms_bookings
-   where id::text = v_clean_ref
-      or left(replace(id::text, '-', ''), 6) = replace(v_clean_ref, '-', '')
+   where (id::text = v_clean_ref
+      or left(replace(id::text, '-', ''), 6) = replace(v_clean_ref, '-', ''))
+     and renter_phone_hash = p_phone_hash
    order by created_at desc
    limit 1
    for update;
@@ -293,12 +306,12 @@ end;
 $$;
 
 -- Restrict direct RPC execution to service_role (called from server/webhook route)
-revoke all on function public.hold_car_sms(text, integer, text, text) from public, anon, authenticated;
-revoke all on function public.confirm_hold_sms(text, text) from public, anon, authenticated;
-revoke all on function public.cancel_hold_sms(text, text) from public, anon, authenticated;
-grant execute on function public.hold_car_sms(text, integer, text, text) to service_role;
-grant execute on function public.confirm_hold_sms(text, text) to service_role;
-grant execute on function public.cancel_hold_sms(text, text) to service_role;
+revoke all on function public.hold_car_sms(text, integer, text, text, text) from public, anon, authenticated;
+revoke all on function public.confirm_hold_sms(text, text, text) from public, anon, authenticated;
+revoke all on function public.cancel_hold_sms(text, text, text) from public, anon, authenticated;
+grant execute on function public.hold_car_sms(text, integer, text, text, text) to service_role;
+grant execute on function public.confirm_hold_sms(text, text, text) to service_role;
+grant execute on function public.cancel_hold_sms(text, text, text) to service_role;
 
 -- 6. Row Level Security (RLS)
 alter table public.cars enable row level security;
@@ -312,11 +325,6 @@ create policy "Public read access to cars"
   using (true);
 
 drop policy if exists "Public read access to sms_bookings" on public.sms_bookings;
-create policy "Public read access to sms_bookings"
-  on public.sms_bookings
-  for select
-  to anon, authenticated
-  using (true);
 
 -- Direct client inserts/updates/deletes are denied; mutations run via service_role RPCs
 drop policy if exists "Service role manages cars" on public.cars;

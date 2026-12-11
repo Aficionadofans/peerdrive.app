@@ -2,11 +2,12 @@
 
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { hashPhone, maskPhone } from "@/lib/phone";
 
 const getServiceClient = () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Supabase is not connected yet. Add your project keys to .env.local.");
+  if (!url || !key || !process.env.PHONE_HASH_SECRET) throw new Error("Supabase or phone hash configuration is missing.");
   return createSupabaseClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 };
 
@@ -21,8 +22,9 @@ export async function holdCar(formData: FormData) {
   try {
     const supabase = getServiceClient();
     const sid = `web-${crypto.randomUUID()}`;
+    const phoneHash = hashPhone(phone);
     const { data, error } = await supabase.rpc("hold_car_sms", {
-      p_car_code: carCode, p_hours: hours, p_phone_masked: `${phone.slice(0, 2)}•••${phone.slice(-2)}`, p_message_sid: sid,
+      p_car_code: carCode, p_hours: hours, p_phone_masked: maskPhone(phone), p_phone_hash: phoneHash, p_message_sid: sid,
     });
     if (error) throw error;
     const result = data as { ok: boolean; message?: string; short_code?: string; car_title?: string; hours?: number };

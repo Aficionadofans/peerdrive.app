@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Activity, CarFront, Clock3, MapPin, Radio, RefreshCw, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -39,12 +40,24 @@ function Status({ value }: { value: string }) {
 }
 
 export default function LiveRentalBoard({ initialCars, initialBookings, demoMode = false }: { initialCars: CarRecord[]; initialBookings: SmsBookingRecord[]; demoMode?: boolean }) {
+  const router = useRouter();
   const [cars, setCars] = useState(initialCars);
   const [bookings, setBookings] = useState(initialBookings);
   const [connected, setConnected] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(new Date());
   const carById = useMemo(() => new Map(cars.map((car) => [car.id, car])), [cars]);
   const activeBookings = bookings.filter((booking) => booking.status !== "cancelled").length;
+
+  useEffect(() => {
+    setCars(initialCars);
+    setBookings(initialBookings);
+  }, [initialCars, initialBookings]);
+
+  useEffect(() => {
+    if (demoMode) return;
+    const timer = window.setInterval(() => router.refresh(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [demoMode, router]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -54,11 +67,6 @@ export default function LiveRentalBoard({ initialCars, initialBookings, demoMode
       .on("postgres_changes", { event: "*", schema: "public", table: "cars" }, (payload) => {
         if (payload.eventType === "UPDATE") setCars((current) => current.map((car) => car.id === (payload.new as CarRecord).id ? { ...car, ...(payload.new as CarRecord) } : car));
         if (payload.eventType === "INSERT") setCars((current) => [payload.new as CarRecord, ...current]);
-        setLastUpdate(new Date());
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "sms_bookings" }, (payload) => {
-        if (payload.eventType === "INSERT") setBookings((current) => [payload.new as SmsBookingRecord, ...current].slice(0, 25));
-        if (payload.eventType === "UPDATE") setBookings((current) => current.map((booking) => booking.id === (payload.new as SmsBookingRecord).id ? { ...booking, ...(payload.new as SmsBookingRecord) } : booking));
         setLastUpdate(new Date());
       })
       .subscribe((status) => setConnected(status === "SUBSCRIBED"));
@@ -96,7 +104,7 @@ export default function LiveRentalBoard({ initialCars, initialBookings, demoMode
         {bookings.length === 0 ? <Empty text="No booking activity yet. Text HOLD <CODE> <HOURS> to create the first hold."/> : <div className="overflow-x-auto"><table className="w-full min-w-[660px] text-left"><thead><tr className="border-b border-neutral-800 text-[10px] uppercase tracking-wider text-neutral-500"><th className="px-5 py-3 font-medium">Renter</th><th className="px-4 py-3 font-medium">Vehicle</th><th className="px-4 py-3 font-medium">Duration</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Received</th></tr></thead><tbody>{bookings.map((booking) => { const car = carById.get(booking.car_id); return <tr key={booking.id} className="border-b border-neutral-800/70 last:border-0"><td className="px-5 py-3.5 font-mono text-xs text-neutral-300">{booking.renter_phone_masked}</td><td className="px-4 py-3.5"><span className="font-mono text-[10px] text-emerald-300">{car?.code ?? "—"}</span><span className="ml-2 text-xs text-neutral-300">{car?.title ?? "Unknown vehicle"}</span></td><td className="px-4 py-3.5 text-xs text-neutral-300">{booking.hours_requested}h</td><td className="px-4 py-3.5"><Status value={booking.status}/></td><td className="px-5 py-3.5 text-right text-xs text-neutral-500">{time(booking.created_at)}</td></tr>; })}</tbody></table></div>}
       </section>
 
-      <footer className="flex flex-col gap-2 px-1 text-[10px] text-neutral-600 sm:flex-row sm:items-center sm:justify-between"><span>Changes are serialized by Postgres transactions to prevent double-booking.</span><span className="flex items-center gap-1.5"><RefreshCw size={11}/>{connected ? "Listening for Supabase Realtime changes" : "Waiting for Supabase Realtime"}</span></footer>
+      <footer className="flex flex-col gap-2 px-1 text-[10px] text-neutral-600 sm:flex-row sm:items-center sm:justify-between"><span>Changes are serialized by Postgres transactions to prevent double-booking.</span><span className="flex items-center gap-1.5"><RefreshCw size={11}/>{demoMode ? "Sample data · no live connection" : connected ? "Fleet live · bookings refresh every 10 seconds" : "Waiting for Supabase Realtime"}</span></footer>
     </div>
   );
 }

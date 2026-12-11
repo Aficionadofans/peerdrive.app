@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import twilio from "twilio";
+import { hashPhone, maskPhone } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,14 +42,6 @@ function getServiceSupabase() {
       autoRefreshToken: false,
     },
   });
-}
-
-function maskPhone(rawFrom: string): string {
-  const digits = rawFrom.replace(/\D/g, "");
-  if (digits.length >= 4) {
-    return `***-***-${digits.slice(-4)}`;
-  }
-  return "SMS-ANON";
 }
 
 function escapeXml(text: string): string {
@@ -201,6 +194,7 @@ export async function POST(req: NextRequest) {
     }
     const supabase = getServiceSupabase();
     const maskedPhone = maskPhone(from);
+    const phoneHash = hashPhone(from);
 
     if (command === "LIST" || command === "CARS" || command === "HELP") {
       const replyText = await handleListCommand(supabase);
@@ -219,6 +213,7 @@ export async function POST(req: NextRequest) {
         p_car_code: carCode,
         p_hours: hours,
         p_phone_masked: maskedPhone,
+        p_phone_hash: phoneHash,
         p_message_sid: messageSid,
       });
 
@@ -247,6 +242,7 @@ export async function POST(req: NextRequest) {
 
       const { data, error } = await supabase.rpc("confirm_hold_sms", {
         p_hold_ref: holdRef,
+        p_phone_hash: phoneHash,
         p_message_sid: messageSid,
       });
 
@@ -273,6 +269,7 @@ export async function POST(req: NextRequest) {
 
       const { data, error } = await supabase.rpc("cancel_hold_sms", {
         p_hold_ref: holdRef,
+        p_phone_hash: phoneHash,
         p_message_sid: messageSid,
       });
 

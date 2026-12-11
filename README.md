@@ -17,11 +17,12 @@ Open `http://localhost:3000`. The dashboard is presentation-ready, but demo data
 
 1. Install dependencies with `npm install` and copy `.env.example` to `.env.local`.
 2. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from your Supabase project. Keep the service role key server-side.
-3. Apply `supabase/migrations/001_init.sql` in the Supabase SQL editor or through the Supabase CLI.
-4. Set `TWILIO_AUTH_TOKEN` and `TWILIO_WEBHOOK_URL` to validate Twilio webhook signatures, then point your Twilio number's incoming message webhook at that URL. For local curl checks only, `SMS_WEBHOOK_SKIP_SIGNATURE_VALIDATION=true` bypasses signature validation outside production.
-5. Start the app with `npm run dev`.
+3. Set `PHONE_HASH_SECRET` to a long random secret, plus `ADMIN_DASHBOARD_USER` and a strong `ADMIN_DASHBOARD_PASSWORD`. Live dashboard reads are protected by HTTP Basic Auth, and the service role reads booking rows only on the server.
+4. Apply `supabase/migrations/001_init.sql` in the Supabase SQL editor or through the Supabase CLI.
+5. Set `TWILIO_AUTH_TOKEN` and `TWILIO_WEBHOOK_URL` to validate Twilio webhook signatures, then point your Twilio number's incoming message webhook at that URL. For local curl checks only, `SMS_WEBHOOK_SKIP_SIGNATURE_VALIDATION=true` bypasses signature validation outside production.
+6. Start the app with `npm run dev`.
 
-With Supabase keys configured, the home page switches to live fleet and booking data. Incoming SMS commands are accepted only when the request signature matches the configured Twilio auth token in production. Set `BASE_URL=http://localhost:3000` to use the sample webhook commands locally; the SQL migration must be applied first, and the service role key must be configured for SMS mutations.
+With Supabase keys configured, the home page switches to live fleet and booking data. The dashboard requires the configured Basic Auth credentials. Fleet status uses Supabase Realtime; booking activity refreshes every 10 seconds through the authenticated server page. Confirmation and cancellation commands must come from the phone number that placed the hold; a keyed hash of that number is stored in the database. Incoming SMS commands are accepted only when the request signature matches the configured Twilio auth token in production. Set `BASE_URL=http://localhost:3000` to use the sample webhook commands locally; the SQL migration must be applied first, and the service role key and phone hash secret must be configured for SMS mutations.
 
 ## Commands
 

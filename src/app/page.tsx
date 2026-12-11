@@ -18,17 +18,17 @@ const demoBookings: SmsBookingRecord[] = [
   { id: "demo-booking-2", car_id: "demo-1", renter_phone_masked: "***-***-7731", hours_requested: 24, status: "confirmed", created_at: new Date(Date.now() - 1000 * 60 * 42).toISOString() },
 ];
 
-function getPublicSupabase() {
+function getServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) return null;
-  return createClient(url, anonKey, {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 
 export default async function HomePage() {
-  const supabase = getPublicSupabase();
+  const supabase = getServerSupabase();
   let initialCars: CarRecord[] = [];
   let initialBookings: SmsBookingRecord[] = [];
   let configError: string | null = null;
